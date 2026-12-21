@@ -1,0 +1,16 @@
+{
+  "name": "monitor",
+  "version": "0.1.0",
+  "description": "Faixa e painel com uso do Claude (limites, contexto, custo), máquina (CPU, memória, disco, rede) e espectro do áudio, para macOS.",
+  "author": {
+    "name": "plraphael"
+  },
+  "repository": "https://github.com/plraphael/claude-code-monitor",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "network": {
+    "hosts": [
+      "api.anthropic.com"
+    ]
+  }
+}
