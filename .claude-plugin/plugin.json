@@ -1,7 +1,7 @@
 {
   "name": "monitor",
-  "version": "0.1.0",
-  "description": "Faixa e painel com uso do Claude (limites, contexto, custo), máquina (CPU, memória, disco, rede) e espectro do áudio, para macOS.",
+  "version": "0.2.0",
+  "description": "Faixa e painel com uso do Claude (limites, contexto, custo), máquina (CPU, memória, disco, rede) e espectro do áudio. Para macOS e Linux; Windows experimental.",
   "author": {
     "name": "plraphael"
   },

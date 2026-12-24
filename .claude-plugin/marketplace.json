@@ -1,6 +1,6 @@
 {
   "name": "claude-code-monitor",
-  "description": "O mod monitor para o Claude Code: uso do Claude e dados do Mac numa faixa acima do prompt e num painel.",
+  "description": "O mod monitor para o Claude Code: uso do Claude e dados da máquina numa faixa acima do prompt e num painel.",
   "owner": { "name": "plraphael" },
   "plugins": [{ "name": "monitor", "source": "./" }]
 }

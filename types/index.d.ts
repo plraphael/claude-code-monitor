@@ -22,8 +22,8 @@ export type MonitorDisk = { name: string; mount: string; used: number; total: nu
 
 /** The machine's latest reading, from the monitor-sys helper. */
 export type MonitorSys = {
-  status: 'off' | 'building' | 'running' | 'error'
-  /** Why the helper is not running, for the panel. */
+  status: 'off' | 'building' | 'running' | 'error' | 'unsupported'
+  /** Why the helper is not running or the platform has none, for the panel. */
   error?: string
   at?: number
   cpu?: number
@@ -65,7 +65,7 @@ export type MonitorExtra = {
 /** The spectrum's switch and state. The frames themselves are blitted, not stored. */
 export type MonitorAudio = {
   isEnabled: boolean
-  status: 'off' | 'building' | 'running' | 'error'
+  status: 'off' | 'building' | 'running' | 'error' | 'unsupported'
   isPlaying: boolean
   /** The frame to draw when a site mounts: 16 digits 0-8. */
   frame: string

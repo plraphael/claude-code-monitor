@@ -290,7 +290,17 @@ function shortModel(display: string): string {
   return (display.split(/\s+/)[0] ?? display).toLowerCase()
 }
 
-/** A disk as name, gauge, percent and size. */
+/** The cells of the pane's widest label, "↓ Download". */
+export const LABEL_CELLS = 10
+
+/** "Disco /", or the name alone where the two do not fit a label. */
+export function diskLabel(name: string): string {
+  const full = `Disco ${name}`
+  if (full.length <= LABEL_CELLS) return full
+  return name.length <= LABEL_CELLS ? name : `${name.slice(0, LABEL_CELLS - 1)}…`
+}
+
+/** A disk as gauge, percent and size. */
 export function diskRuns(disk: MonitorDisk): Run[] {
   const percent = disk.total > 0 ? (disk.used / disk.total) * 100 : 0
   return [
