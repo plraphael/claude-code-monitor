@@ -33,6 +33,7 @@ import {
   YELLOW,
   bars,
   bytes,
+  diskLabel,
   diskRuns,
   dollars,
   gauge,
@@ -303,7 +304,7 @@ export const register: Register = on => {
           { text: ` ${swapPercent ?? 0}%`, color: severity(swapPercent ?? 0) },
           { text: `  ${gigabytes(s.swapUsed)} / ${gigabytes(s.swapTotal)}`, dim: true },
         ])}
-        {s.disks.map(disk => row(`Disco ${disk.name}`.slice(0, 9), diskRuns(disk)))}
+        {s.disks.map(disk => row(diskLabel(disk.name), diskRuns(disk)))}
         {s.diskError !== undefined && note(`Discos: ${s.diskError}`, YELLOW)}
         <Text> </Text>
         {heading('Áudio')}
