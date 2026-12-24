@@ -6,12 +6,12 @@
 // - every 3 s a timer reads $.session.usage(); every 30 s also the model and
 //   the compaction window; every 5 min the per-model limits endpoint;
 // - turn.step tells the model and effort of each request of the main loop;
-// - a Swift helper (helpers/monitor-sys.swift) prints a JSON line every 3 s;
-// - another (helpers/monitor-audio.swift) prints 16 digits per frame while
-//   sound plays, repainted with $.ui.blit, no state write per frame.
-// The helpers are compiled once per source version into the plugin's data
-// folder, and held open with $.process.open, so a reload or the session's
-// end takes them down.
+// - a helper program (monitor-sys) prints a JSON line every 3 s;
+// - another (monitor-audio) prints 16 digits per frame while sound plays,
+//   repainted with $.ui.blit, no state write per frame.
+// Which programs those are is the platform's (platforms.ts); their protocol
+// is in helpers/README.md. They are held open with $.process.open, so a
+// reload or the session's end takes them down.
 
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, RenderElement, TextProps } from 'claude-code'
@@ -53,10 +53,11 @@ import {
   windowOf,
 } from './format'
 import type { Run } from './format'
+import { platformOf } from './platforms'
+import type { HelperName, Platform, SupportedHelper } from './platforms'
 
 type Engine = EngineInterface
 type Child = Awaited<ReturnType<Engine['process']['open']>>['token']
-type Helper = 'monitor-sys' | 'monitor-audio'
 
 // Change a tag when that value's fields change: a reload then reads what
 // the older code stored as the initial value.
@@ -89,6 +90,8 @@ let ticks = 0
 let isReading = false
 let isFetchingLimits = false
 let isStarted = false
+/** Set at the start; until then, the one with no helpers. */
+let platform: Platform = platformOf(undefined)
 /** The model the last 30 s reading named, to notice a /model switch. */
 let breakdownModel: string | undefined
 const written = new Map<string, string>()
@@ -102,7 +105,7 @@ type Run$ = {
   isStopping: boolean
   stderr: string
 }
-const helpers: Record<Helper, Run$> = {
+const helpers: Record<HelperName, Run$> = {
   'monitor-sys': { phase: 'idle', retryAt: 0, hasWarned: false, isStopping: false, stderr: '' },
   'monitor-audio': { phase: 'idle', retryAt: 0, hasWarned: false, isStopping: false, stderr: '' },
 }
@@ -295,7 +298,7 @@ export const register: Register = on => {
           { text: ` ${memPercent ?? '?'}%`, color: severity(memPercent ?? 0) },
           { text: `  ${gigabytes(s.memUsed)} / ${gigabytes(s.memTotal)}`, dim: true },
         ])}
-        {row('Swap', [
+        {row(platform.swapLabel, [
           ...gauge(swapPercent ?? 0),
           { text: ` ${swapPercent ?? 0}%`, color: severity(swapPercent ?? 0) },
           { text: `  ${gigabytes(s.swapUsed)} / ${gigabytes(s.swapTotal)}`, dim: true },
@@ -354,9 +357,9 @@ function claudeBand(u: MonitorUsage, c: MonitorChat, x: MonitorExtra, now: numbe
 }
 
 function machineBand(s: MonitorSys, past: MonitorHistory): Run[] {
-  if (s.cpu === undefined || s.status === 'error') {
-    return [{ text: s.status === 'error' ? 'máquina: erro (/monitor)' : 'máquina: iniciando…', dim: s.status !== 'error', color: s.status === 'error' ? RED : undefined }]
-  }
+  if (s.status === 'error') return [{ text: 'máquina: erro (/monitor)', color: RED }]
+  if (s.status === 'unsupported') return [{ text: 'máquina: sem leitor neste sistema', dim: true }]
+  if (s.cpu === undefined) return [{ text: 'máquina: iniciando…', dim: true }]
   const memPercent = percentOf(s.memUsed, s.memTotal) ?? 0
   return [
     { text: 'cpu ', color: LABEL },
@@ -407,6 +410,7 @@ function ago(at: number, now: number): string {
 function machineStatus(s: MonitorSys): string {
   if (s.status === 'building') return 'Compilando o leitor da máquina (só na primeira vez)…'
   if (s.status === 'error') return `Leitor da máquina parado: ${s.error ?? 'motivo desconhecido'}. Nova tentativa a cada 30 s.`
+  if (s.status === 'unsupported') return `Sem leitor da máquina neste sistema: ${s.error ?? 'motivo desconhecido'}.`
   return 'Iniciando o leitor da máquina…'
 }
 
@@ -414,6 +418,7 @@ function audioStatus(a: MonitorAudio): string {
   if (!a.isEnabled) return 'Desligado. /monitor-audio liga o espectro em todos os chats.'
   if (a.status === 'building') return 'Compilando o leitor de áudio (só na primeira vez)…'
   if (a.status === 'error') return `Leitor de áudio parado: ${a.error ?? 'motivo desconhecido'}. Nova tentativa a cada 30 s.`
+  if (a.status === 'unsupported') return `Sem espectro neste sistema: ${a.error ?? 'motivo desconhecido'}.`
   if (a.status === 'running') return 'Silêncio.'
   return 'Iniciando…'
 }
@@ -450,6 +455,7 @@ async function setChat($: Engine, change: Partial<MonitorChat>): Promise<void> {
 async function start($: Engine): Promise<void> {
   if (isStarted) return
   isStarted = true
+  platform = platformOf((await $.session.info()).platform)
   lastChat = await read($, chat)
   lastAudio = { ...(await read($, audio)), isPlaying: false, status: 'off' }
   lastSys = { ...(await read($, sys)), status: 'off' }
@@ -563,15 +569,29 @@ function warnPast90($: Engine): void {
   }
 }
 
-// MARK: helpers (the Swift readers)
+// MARK: helpers (the platform's readers)
+
+/** Rejects with what to tell the person when something the helper needs is not there. */
+async function checkRequirements($: Engine, spec: SupportedHelper): Promise<void> {
+  for (const need of spec.requires ?? []) {
+    // A probe that cannot start is as good as one that fails.
+    const found = await $.process.run(need.probe).catch(() => undefined)
+    if (found?.exitCode !== 0) throw new Error(need.missing)
+  }
+}
 
 /**
- * The helper's binary, compiled from helpers/<name>.swift into the plugin's
- * data folder under the source's hash: an edit to the source builds anew,
- * and the binary is never kept anywhere the mod could not rebuild it from.
+ * The program that runs a helper: its source as it is or, where the platform
+ * compiles it, a binary built into the plugin's data folder under the
+ * source's hash. An edit to the source then builds anew, and no binary is
+ * kept anywhere the mod could not rebuild it from.
  */
-async function binaryOf($: Engine, name: Helper): Promise<string> {
-  const source = `${$.plugin.root}/helpers/${name}.swift`
+async function programOf($: Engine, name: HelperName, spec: SupportedHelper): Promise<string> {
+  const source = `${$.plugin.root}/helpers/${spec.source}`
+  if (spec.compile === undefined) {
+    await checkRequirements($, spec)
+    return source
+  }
   const text = await $.fs.read(source)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   const hash = [...digest.slice(0, 6)].map(byte => byte.toString(16).padStart(2, '0')).join('')
@@ -580,16 +600,13 @@ async function binaryOf($: Engine, name: Helper): Promise<string> {
   const binary = `${folder}/${name}-${hash}`
   if (await $.fs.exists(binary)) return binary
 
-  const tools = await $.process.run(['/usr/bin/xcode-select', '-p'])
-  if (tools.exitCode !== 0) {
-    throw new Error('faltam as ferramentas de linha de comando do Xcode (xcode-select --install)')
-  }
+  await checkRequirements($, spec)
   await $.process.run(['/bin/mkdir', '-p', folder])
   const partial = `${binary}.${crypto.randomUUID()}.partial`
-  const built = await $.process.run(['/usr/bin/swiftc', '-O', '-o', partial, source], { timeoutMs: 300_000 })
+  const built = await $.process.run(spec.compile(source, partial), { timeoutMs: 300_000 })
   if (built.exitCode !== 0) {
     await $.fs.remove(partial).catch(() => undefined)
-    throw new Error(`swiftc falhou: ${lastLine(built.stderr)}`)
+    throw new Error(`a compilação falhou: ${lastLine(built.stderr)}`)
   }
   // Two chats building at once each rename their own copy: the last one wins, whole.
   await $.fs.rename(partial, binary)
@@ -598,12 +615,14 @@ async function binaryOf($: Engine, name: Helper): Promise<string> {
 
 /** Starts the machine reader if it is not running and its retry time has come. */
 async function keepSys($: Engine): Promise<void> {
+  const spec = platform.helpers['monitor-sys']
+  if ('unsupported' in spec) return setSys($, { ...lastSys, status: 'unsupported', error: spec.unsupported })
   const run = helpers['monitor-sys']
   // Check and claim with no await between: a tick and a command cannot both start it.
   const now = await $.clock.now()
   if (run.phase !== 'idle' || now < run.retryAt) return
   run.phase = 'starting'
-  void runHelper($, 'monitor-sys', ['3', '10', '--stdin-lifeline'])
+  void runHelper($, 'monitor-sys', spec, ['3', '10', '--stdin-lifeline'])
 }
 
 /** Applies the switch every chat shares: starts or stops the audio reader. */
@@ -617,21 +636,23 @@ async function keepAudio($: Engine): Promise<void> {
     if (run.token !== undefined) await stopHelper($, 'monitor-audio')
     return
   }
+  const spec = platform.helpers['monitor-audio']
+  if ('unsupported' in spec) return setAudio($, { status: 'unsupported', error: spec.unsupported })
   // Check and claim with no await between: a tick and a command cannot both start it.
   const now = await $.clock.now()
   if (run.phase !== 'idle' || now < run.retryAt) return
   run.phase = 'starting'
-  void runHelper($, 'monitor-audio', ['--stdin-lifeline'])
+  void runHelper($, 'monitor-audio', spec, ['--stdin-lifeline'])
 }
 
-async function stopHelper($: Engine, name: Helper): Promise<void> {
+async function stopHelper($: Engine, name: HelperName): Promise<void> {
   const run = helpers[name]
   run.isStopping = true
   if (run.token !== undefined) await $.process.close({ token: run.token }).catch(() => undefined)
 }
 
 /** Runs one helper until it ends, feeding its lines; on its own end, says why once and retries in 30 s. */
-async function runHelper($: Engine, name: Helper, args: string[]): Promise<void> {
+async function runHelper($: Engine, name: HelperName, spec: SupportedHelper, args: string[]): Promise<void> {
   const run = helpers[name]
   run.phase = 'starting'
   run.isStopping = false
@@ -641,8 +662,8 @@ async function runHelper($: Engine, name: Helper, args: string[]): Promise<void>
   try {
     if (isSys) await setSys($, { ...lastSys, status: 'building', error: undefined })
     else await setAudio($, { status: 'building', error: undefined })
-    const binary = await binaryOf($, name)
-    const { token } = await $.process.open({ argv: [binary, ...args] })
+    const program = await programOf($, name, spec)
+    const { token } = await $.process.open({ argv: [...spec.run(program), ...args] })
     run.token = token
     run.phase = 'running'
     if (isSys) await setSys($, { ...lastSys, status: 'running', error: undefined })
@@ -756,9 +777,11 @@ async function toggleAudio($: Engine, args: string) {
       : !current
   await $.store.set(AUDIO_SWITCH, isEnabled)
   if (isStarted) await keepAudio($)
+  const spec = platform.helpers['monitor-audio']
+  const note = 'unsupported' in spec ? `Neste sistema ele não aparece: ${spec.unsupported}.` : platform.audioNote
   return {
     text: isEnabled
-      ? 'Espectro de áudio ligado em todos os chats. No macOS, o app do terminal precisa da permissão "Gravação de áudio do sistema".'
+      ? `Espectro de áudio ligado em todos os chats. ${note}`.trim()
       : 'Espectro de áudio desligado em todos os chats.',
     isTextDisplayOnly: true as const,
   }
