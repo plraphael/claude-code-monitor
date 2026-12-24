@@ -16,9 +16,7 @@ DISK_TIMEOUT = 2
 # containers and tunnels would count the same bytes twice, as would VLANs ("eth0.10").
 PHYSICAL_INTERFACE = re.compile(r'(en|eth|wl|ww)[^.]*$')
 
-# Real devices a person never thinks of as a disk: snaps and boot partitions.
-HIDDEN_DEVICE = re.compile(r'/dev/loop')
-HIDDEN_MOUNT = re.compile(r'/(boot|efi)(/|$)')
+BOOT_MOUNT = re.compile(r'/(boot|efi)(/|$)')
 
 
 def read(path):
@@ -58,12 +56,12 @@ def net_bytes(net_dev):
 
 def local_mounts(mounts):
     """The (device, mount point) pairs worth showing, from /proc/self/mounts.
-    Network shares and pseudo file systems have no /dev device; the root
-    counts whatever it is on (an overlay in a container)."""
+    Network shares and pseudo file systems have no /dev device, and a loop
+    device is a snap; the root counts whatever it is on (an overlay in a container)."""
     for line in mounts.splitlines():
         device, mount = (re.sub(r'\\(\d{3})', lambda code: chr(int(code[1], 8)), field) for field in line.split()[:2])
-        is_disk = device.startswith('/dev/') and not HIDDEN_DEVICE.match(device) and not HIDDEN_MOUNT.match(mount)
-        if mount == '/' or is_disk:
+        is_disk = device.startswith('/dev/') and not device.startswith('/dev/loop')
+        if mount == '/' or (is_disk and not BOOT_MOUNT.match(mount)):
             yield device, mount
 
 

@@ -1,6 +1,6 @@
 """The spectrum analysis of helpers/README.md, in plain Python: no numpy, which
 few distributions install. The transform is made of whole-list `map` calls,
-which run in C, so a frame costs under a millisecond."""
+which run in C, so a frame costs about a millisecond."""
 
 import cmath
 import math

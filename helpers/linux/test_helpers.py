@@ -22,7 +22,7 @@ tmpfs /run tmpfs rw 0 0
 /dev/nvme0n1p1 /boot/efi vfat rw 0 0
 /dev/loop3 /snap/core/1 squashfs ro 0 0
 nas:/share /mnt/nas nfs4 rw 0 0
-/dev/sda1 /media/ana/Meus\040dados fuseblk rw 0 0
+/dev/sda1 /media/pessoa/Meus\040dados fuseblk rw 0 0
 """.strip()
 
 
@@ -70,7 +70,7 @@ class MachineTest(unittest.TestCase):
         self.assertEqual(machine.net_bytes('\n'.join(['header', 'header', *rows])), (200, 14))
 
     def test_only_local_disks_are_shown(self):
-        self.assertEqual([mount for _, mount in machine.local_mounts(MOUNTS)], ['/', '/home', '/media/ana/Meus dados'])
+        self.assertEqual([mount for _, mount in machine.local_mounts(MOUNTS)], ['/', '/home', '/media/pessoa/Meus dados'])
 
     def test_a_container_still_shows_its_root(self):
         self.assertEqual(list(machine.local_mounts('overlay / overlay rw 0 0')), [('overlay', '/')])
