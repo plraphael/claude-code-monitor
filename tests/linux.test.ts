@@ -24,9 +24,9 @@ test('the machine reader needs only python3; the audio one also a capture tool',
   expect(probes('monitor-audio')).toEqual(['python3 --version', 'sh -c command -v parec || command -v pw-record'])
 })
 
-test('a disk label keeps names apart in nine cells', async () => {
+test('a disk label keeps names apart in the cells a label has', async () => {
   expect(diskLabel('/')).toBe('Disco /')
-  expect(diskLabel('home')).toBe('home')
+  expect(diskLabel('home')).toBe('Disco home')
   expect(diskLabel('dados1')).toBe('dados1')
-  expect(diskLabel('Backup do trabalho')).toBe('Backup d…')
+  expect(diskLabel('Backup do trabalho')).toBe('Backup do…')
 })

@@ -1,5 +1,5 @@
 // monitor: a band above the prompt and a /monitor pane with Claude's usage
-// (model, effort, limits, context, cost) and this Mac's (CPU, memory, swap,
+// (model, effort, limits, context, cost) and this machine's (CPU, memory, swap,
 // disks, network, and what is playing as a spectrum).
 //
 // Data flow, all off the drawing path:
@@ -27,6 +27,7 @@ import type {
 } from '../types'
 import {
   CYAN,
+  LABEL_CELLS,
   LABEL,
   RED,
   VIOLET,
@@ -225,7 +226,7 @@ export const register: Register = on => {
     ])
     const row = (label: string, runs: Run[]) => (
       <Text wrap="truncate-end">
-        <Text color={LABEL}>{label.padEnd(10)}</Text>
+        <Text color={LABEL}>{label.padEnd(LABEL_CELLS + 1)}</Text>
         {paint(Text, runs)}
       </Text>
     )
@@ -236,7 +237,7 @@ export const register: Register = on => {
     )
     const note = (text: string, color?: string) => (
       <Text dimColor={color === undefined} color={color} wrap="wrap">
-        {'          '}
+        {' '.repeat(LABEL_CELLS + 1)}
         {text}
       </Text>
     )
@@ -585,9 +586,15 @@ async function checkRequirements($: Engine, spec: SupportedHelper): Promise<void
  * The program that runs a helper: its source as it is or, where the platform
  * compiles it, a binary built into the plugin's data folder under the
  * source's hash. An edit to the source then builds anew, and no binary is
- * kept anywhere the mod could not rebuild it from.
+ * kept anywhere the mod could not rebuild it from. `onBuild` is called only
+ * when a build is about to start.
  */
-async function programOf($: Engine, name: HelperName, spec: SupportedHelper): Promise<string> {
+async function programOf(
+  $: Engine,
+  name: HelperName,
+  spec: SupportedHelper,
+  onBuild: () => Promise<void>,
+): Promise<string> {
   const source = `${$.plugin.root}/helpers/${spec.source}`
   if (spec.compile === undefined) {
     await checkRequirements($, spec)
@@ -602,6 +609,7 @@ async function programOf($: Engine, name: HelperName, spec: SupportedHelper): Pr
   if (await $.fs.exists(binary)) return binary
 
   await checkRequirements($, spec)
+  await onBuild()
   await $.process.run(['/bin/mkdir', '-p', folder])
   const partial = `${binary}.${crypto.randomUUID()}.partial`
   const built = await $.process.run(spec.compile(source, partial), { timeoutMs: 300_000 })
@@ -660,15 +668,15 @@ async function runHelper($: Engine, name: HelperName, spec: SupportedHelper, arg
   run.stderr = ''
   const isSys = name === 'monitor-sys'
   let reason = ''
+  // An earlier failure stays told until the helper runs or fails anew.
+  const tell = (status: 'building' | 'running') =>
+    isSys ? setSys($, { ...lastSys, status, error: undefined }) : setAudio($, { status, error: undefined })
   try {
-    if (isSys) await setSys($, { ...lastSys, status: 'building', error: undefined })
-    else await setAudio($, { status: 'building', error: undefined })
-    const program = await programOf($, name, spec)
+    const program = await programOf($, name, spec, () => tell('building'))
     const { token } = await $.process.open({ argv: [...spec.run(program), ...args] })
     run.token = token
     run.phase = 'running'
-    if (isSys) await setSys($, { ...lastSys, status: 'running', error: undefined })
-    else await setAudio($, { status: 'running', error: undefined })
+    await tell('running')
 
     let pending = ''
     for (;;) {

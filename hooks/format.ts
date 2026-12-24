@@ -290,11 +290,14 @@ function shortModel(display: string): string {
   return (display.split(/\s+/)[0] ?? display).toLowerCase()
 }
 
-/** "Disco /", or the name alone where the two do not fit the label's nine cells. */
+/** The cells of the pane's widest label, "↓ Download". */
+export const LABEL_CELLS = 10
+
+/** "Disco /", or the name alone where the two do not fit a label. */
 export function diskLabel(name: string): string {
   const full = `Disco ${name}`
-  if (full.length <= 9) return full
-  return name.length <= 9 ? name : `${name.slice(0, 8)}…`
+  if (full.length <= LABEL_CELLS) return full
+  return name.length <= LABEL_CELLS ? name : `${name.slice(0, LABEL_CELLS - 1)}…`
 }
 
 /** A disk as gauge, percent and size. */

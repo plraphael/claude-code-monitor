@@ -25,6 +25,8 @@ type Answers = {
   exitCode?: number
   /** Whether a compiled binary is already in the data folder. */
   isBuilt?: boolean
+  /** The line every helper prints, in place of READING. */
+  reading?: string
 }
 
 /**
@@ -36,6 +38,7 @@ function standIn(on: On, answers: Answers) {
   const opened: string[][] = []
   const ran: string[][] = []
   const hasPrinted = new Set<string>()
+  const sysStatuses: unknown[] = []
   const clock = mock.clock(on, { now: 1_000_000 })
   let release = () => {}
   let untilExit = new Promise<void>(resolve => (release = resolve))
@@ -52,6 +55,7 @@ function standIn(on: On, answers: Answers) {
   on('state.set', (_, e) => {
     const version = (state.get(e.key)?.version ?? 0) + 1
     state.set(e.key, { value: e.value as Stored['value'], version })
+    if (e.key === 'sys') sysStatuses.push(valueOf('sys')?.status)
     return { value: { isSet: true, version } } as never
   })
   on('fs.read', () => ({ value: 'source' }) as never)
@@ -71,7 +75,7 @@ function standIn(on: On, answers: Answers) {
     const token = String(e.token)
     if (!hasPrinted.has(token)) {
       hasPrinted.add(token)
-      return { value: { stream: 'stdout', text: `${READING}\n` } } as never
+      return { value: { stream: 'stdout', text: `${answers.reading ?? READING}\n` } } as never
     }
     await untilExit
     return { value: { exit: { code: 0, signal: null } } } as never
@@ -89,7 +93,7 @@ function standIn(on: On, answers: Answers) {
     await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
     await clock.settle()
   }
-  return { opened, ran, valueOf, start, exit, clock }
+  return { opened, ran, sysStatuses, valueOf, start, exit, clock }
 }
 
 function supported(platform: string, name: HelperName): SupportedHelper | undefined {
@@ -127,6 +131,35 @@ test('a machine reading reaches the state the band draws', async ($, on) => {
   await engine.exit()
 })
 
+test('the pane draws a Windows reading under Windows labels', async ($, on) => {
+  // A line as helpers/windows/monitor-sys.cs prints it.
+  const reading =
+    '{"cpu":12.5,"memUsed":8589934592,"memTotal":17179869184,"swapUsed":1073741824,"swapTotal":2147483648,' +
+    '"disks":[{"name":"C:","mount":"C:\\\\","used":250000000000,"total":500000000000}]}'
+  const engine = standIn(on, { platform: 'windows', reading })
+  await engine.start($)
+
+  const ui = await $.ui.mount({
+    plugin: 'monitor',
+    surface: 'terminal',
+    component: 'Pane',
+    requestId: 'monitor',
+    props: {
+      title: 'Monitor',
+      isFocused: false,
+      bodyColumns: 80,
+      placement: 'dock',
+      scroll: { offset: 0, bodyRows: 40 },
+      view: {},
+    },
+  })
+  expect(await ui.find({ type: 'Text', text: /Paginação .* 50%/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Disco C: .* 50%/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /CPU .* 13%/ })).toBeDefined()
+  await ui.unmount()
+  await engine.exit()
+})
+
 test('an unknown platform starts nothing and says it has no reader', async ($, on) => {
   const engine = standIn(on, { platform: 'unknown', isAudioOn: true })
   await engine.start($)
@@ -136,6 +169,17 @@ test('an unknown platform starts nothing and says it has no reader', async ($, o
   expect(engine.valueOf('audio')).toMatchObject({ status: 'unsupported' })
   await engine.exit()
 })
+
+for (const [platform, isCompiled] of [['macos', true], ['linux', false]] as const) {
+  test(`${platform}: the pane says "building" only where a helper is compiled`, async ($, on) => {
+    const engine = standIn(on, { platform, isBuilt: false })
+    await engine.start($)
+
+    expect(engine.sysStatuses.includes('building')).toBe(isCompiled)
+    expect(engine.valueOf('sys')).toMatchObject({ status: 'running' })
+    await engine.exit()
+  })
+}
 
 test('a missing requirement is told in its own words, and nothing starts', async ($, on) => {
   const engine = standIn(on, { platform: 'macos', isBuilt: false, exitCode: 1 })
