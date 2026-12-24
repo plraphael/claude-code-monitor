@@ -14,6 +14,7 @@ namespace MonitorMod
     static class AudioReader
     {
         const int DeviceInvalidated = unchecked((int)0x88890004); // AUDCLNT_E_DEVICE_INVALIDATED
+        const int NotFound = unchecked((int)0x80070490);          // ERROR_NOT_FOUND
 
         static readonly Stopwatch sincePrinted = Stopwatch.StartNew();
         static string lastLine;
@@ -30,6 +31,7 @@ namespace MonitorMod
                 catch (COMException error)
                 {
                     // Unplugged, or its format changed: listen again to what is the default now.
+                    if (error.ErrorCode == NotFound) throw new InvalidOperationException("no default output device");
                     if (error.ErrorCode != DeviceInvalidated)
                     {
                         throw new InvalidOperationException("could not listen to the default output (0x" + error.ErrorCode.ToString("X8") + ")");
@@ -58,7 +60,7 @@ namespace MonitorMod
 
                 if (sinceCheck.ElapsedMilliseconds < 1000) continue;
                 sinceCheck.Restart();
-                if (IdOf(DefaultOutput(devices)) == id) continue;
+                if (DefaultId(devices) == id) continue;
                 loopback.Stop();
                 return;
             }
@@ -70,6 +72,14 @@ namespace MonitorMod
             IMMDevice device;
             devices.GetDefaultAudioEndpoint(Render, Multimedia, out device);
             return device;
+        }
+
+        static string DefaultId(IMMDeviceEnumerator devices)
+        {
+            var device = DefaultOutput(devices);
+            string id = IdOf(device);
+            Marshal.ReleaseComObject(device); // asked every second: not left for the collector
+            return id;
         }
 
         static string IdOf(IMMDevice device)

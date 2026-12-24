@@ -1,5 +1,5 @@
-// Windows: two C# readers, compiled in memory by helpers/windows/run.ps1 at
-// each start. It needs only the Windows PowerShell 5.1 that Windows comes with.
+// Windows: two C# readers, compiled by helpers/windows/run.ps1 at each start.
+// They need only the Windows PowerShell 5.1 that Windows comes with.
 
 import type { HelperName, Platform, SupportedHelper } from './platforms'
 
@@ -14,7 +14,9 @@ const POWERSHELL = [
 ]
 
 // An organization's policy wins over the Bypass above, and may also forbid compiling (a constrained language).
+// The module path is run.ps1's: see there.
 const FAILS_IF_FORBIDDEN =
+  "$env:PSModulePath = $PSHOME + '\\Modules'; " +
   "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage' -or (Get-ExecutionPolicy) -in 'AllSigned','Restricted') { exit 1 }"
 
 function reader(name: HelperName): SupportedHelper {

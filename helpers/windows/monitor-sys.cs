@@ -203,7 +203,7 @@ namespace MonitorMod
         const byte Hardware = 1, Filter = 2;
 
         /// <summary>The fields read here of MIB_IF_ROW2 (netioapi.h), laid out alike on 32 and 64 bits.</summary>
-        [StructLayout(LayoutKind.Explicit, Size = Bytes)]
+        [StructLayout(LayoutKind.Explicit, Size = InterfaceRow.Bytes)]
         struct InterfaceRow
         {
             public const int Bytes = 1352;
