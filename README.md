@@ -8,7 +8,7 @@ Os textos da interface do mod estão em português.
 
 ## O que ele mostra
 
-- **Uma faixa acima do prompt**, em todo chat: modelo e esforço, limites de 5 horas e de 7 dias (e o limite semanal do modelo em uso, quando existe), quanto do contexto está ocupado, o custo estimado da sessão, e do lado da máquina: CPU, memória e download.
+- **Uma faixa acima do prompt**, em todo chat: modelo e esforço, os limites de 5 horas e de 7 dias que a sua conta tiver (e o limite semanal do modelo em uso, quando existe), quanto do contexto está ocupado, o custo estimado da sessão, e do lado da máquina: CPU, memória e download.
 - **Um painel**, aberto com `/monitor`, com tudo isso em mais detalhe:
   - **Uso do Claude:** modelo, esforço, cada limite com uma barra, o tempo decorrido da janela, uma projeção de onde o uso vai chegar no fim da janela e quanto falta para zerar; contexto; custo (uma estimativa local, não a fatura).
   - **Máquina:** CPU, memória, swap (no Windows, o arquivo de paginação) e discos.
@@ -84,7 +84,7 @@ No Windows, cada leitor é um processo do PowerShell: espere alguns segundos de 
 - **Linux:** os discos são os locais, sem snaps, partições de boot nem pastas de rede; pools ZFS fora da raiz não aparecem. Só contam as interfaces de rede com os nomes usuais (`en*`, `eth*`, `wl*`, `ww*`).
 - **WSL:** os números são os da máquina virtual do WSL, não os do Windows. O espectro, se funcionar, mostra só o som dos programas Linux.
 - As mensagens de erro dos leitores podem vir em inglês.
-- O limite de 5 horas não apareceu em sessões que ainda não tinham recebido nenhuma resposta do modelo. A causa não foi determinada; o painel avisa que os limites aparecem após a primeira resposta.
+- Só aparecem os limites que a sua conta tem: num plano sem o limite de 5 horas, a faixa mostra só o de 7 dias. Antes da primeira resposta do modelo pode não aparecer nenhum.
 - A janela do limite por modelo é suposta em 7 dias.
 - O marcador de tempo decorrido e a projeção supõem que a janela começou exatamente 5 horas (ou 7 dias) antes do horário em que ela zera.
 - Os avisos de 90% e o caminho de "permissão de áudio negada" não foram exercitados de verdade, só pensados no código.

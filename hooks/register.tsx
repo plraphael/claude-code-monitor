@@ -274,7 +274,7 @@ export const register: Register = on => {
         ])}
         {row('Esforço', [{ text: c.effort ?? '— (aparece no primeiro pedido)', dim: c.effort === undefined }])}
         {[...base, ...models, ...others].map(limit => row(limit.label, limitRuns(limit, now, true).slice(1)))}
-        {base.length === 0 && note('Limites de 5h e 7d aparecem após a primeira resposta do modelo.')}
+        {base.length === 0 && note('Os limites da sua conta aparecem após a primeira resposta do modelo.')}
         {x.error !== undefined &&
           note(
             `Limites por modelo: ${x.error}${x.okAt !== undefined ? ` (mostrando a leitura de ${ago(x.okAt, now)})` : ''}`,
